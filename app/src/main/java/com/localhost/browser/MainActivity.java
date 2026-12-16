@@ -3,24 +3,39 @@ package com.localhost.browser;
 import android.Manifest;
 import android.app.Activity;
 import android.os.Bundle;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.view.View;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.PermissionRequest;
-import android.content.pm.PackageManager;
+import android.widget.LinearLayout;
+import android.widget.Button;
+import android.widget.TextView;
+import android.widget.Toast;
 
 public class MainActivity extends Activity {
 
     WebView webView;
+    LinearLayout errorLayout;
     PermissionRequest pendingRequest;
+
+    String URL = "http://127.0.0.1:8080";
+    String AWEB_PACKAGE = "com.sylkat.apache";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        loadBrowser();
+    }
+
+    private void loadBrowser() {
+
         webView = new WebView(this);
-        setContentView(webView);
 
         WebSettings settings = webView.getSettings();
 
@@ -34,7 +49,20 @@ public class MainActivity extends Activity {
             WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         );
 
-        webView.setWebViewClient(new WebViewClient());
+        webView.setWebViewClient(new WebViewClient() {
+
+            @Override
+            public void onReceivedError(
+                WebView view,
+                android.webkit.WebResourceRequest request,
+                android.webkit.WebResourceError error
+            ) {
+
+                if (request.isForMainFrame()) {
+                    showError();
+                }
+            }
+        });
 
         webView.setWebChromeClient(new WebChromeClient() {
 
@@ -46,6 +74,7 @@ public class MainActivity extends Activity {
                     boolean needsPermission = false;
 
                     for (String resource : request.getResources()) {
+
                         if (
                             PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource) ||
                             PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)
@@ -69,14 +98,103 @@ public class MainActivity extends Activity {
                         );
 
                     } else {
+
                         request.grant(request.getResources());
                     }
-
                 });
             }
         });
 
-        webView.loadUrl("http://127.0.0.1:8080");
+        setContentView(webView);
+
+        webView.loadUrl(URL);
+    }
+
+    private void showError() {
+
+        runOnUiThread(() -> {
+
+            LinearLayout layout = new LinearLayout(this);
+
+            layout.setOrientation(LinearLayout.VERTICAL);
+            layout.setGravity(17);
+            layout.setPadding(30, 30, 30, 30);
+            layout.setBackgroundColor(Color.WHITE);
+
+            TextView title = new TextView(this);
+
+            title.setText("LOCALHOST TIDAK AKTIF");
+            title.setTextSize(22);
+            title.setTextColor(Color.RED);
+            title.setGravity(17);
+
+            layout.addView(title);
+
+            TextView info = new TextView(this);
+
+            info.setText(
+                "AWebServer belum aktif atau server tidak dapat diakses."
+            );
+
+            info.setTextSize(16);
+            info.setTextColor(Color.BLACK);
+            info.setGravity(17);
+
+            layout.addView(info);
+
+            Button openServer = new Button(this);
+
+            openServer.setText("BUKA AWEBSERVER");
+
+            openServer.setOnClickListener(v -> {
+
+                try {
+
+                    Intent intent =
+                        getPackageManager().getLaunchIntentForPackage(
+                            AWEB_PACKAGE
+                        );
+
+                    if (intent != null) {
+
+                        startActivity(intent);
+
+                    } else {
+
+                        Toast.makeText(
+                            this,
+                            "AWebServer tidak ditemukan",
+                            Toast.LENGTH_LONG
+                        ).show();
+                    }
+
+                } catch (Exception e) {
+
+                    Toast.makeText(
+                        this,
+                        "Gagal membuka AWebServer",
+                        Toast.LENGTH_LONG
+                    ).show();
+                }
+            });
+
+            layout.addView(openServer);
+
+            Button retry = new Button(this);
+
+            retry.setText("COBA LAGI");
+
+            retry.setOnClickListener(v -> {
+
+                setContentView(webView);
+
+                webView.loadUrl(URL);
+            });
+
+            layout.addView(retry);
+
+            setContentView(layout);
+        });
     }
 
     @Override
@@ -85,8 +203,11 @@ public class MainActivity extends Activity {
         String[] permissions,
         int[] grantResults
     ) {
+
         super.onRequestPermissionsResult(
-            requestCode, permissions, grantResults
+            requestCode,
+            permissions,
+            grantResults
         );
 
         if (requestCode == 101 && pendingRequest != null) {
@@ -96,8 +217,13 @@ public class MainActivity extends Activity {
                 grantResults[0] == PackageManager.PERMISSION_GRANTED;
 
             if (granted) {
-                pendingRequest.grant(pendingRequest.getResources());
+
+                pendingRequest.grant(
+                    pendingRequest.getResources()
+                );
+
             } else {
+
                 pendingRequest.deny();
             }
 
@@ -108,9 +234,12 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
 
-        if (webView.canGoBack()) {
+        if (webView != null && webView.canGoBack()) {
+
             webView.goBack();
+
         } else {
+
             super.onBackPressed();
         }
     }
