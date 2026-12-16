@@ -3,63 +3,173 @@ package com.localhost.browser;
 import android.Manifest;
 import android.app.Activity;
 import android.os.Bundle;
-import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.view.View;
+import android.view.Gravity;
+import android.view.WindowManager;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.PermissionRequest;
-import android.widget.LinearLayout;
 import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.content.Intent;
 
 public class MainActivity extends Activity {
 
-    WebView webView;
-    LinearLayout errorLayout;
-    PermissionRequest pendingRequest;
+    private WebView webView;
+    private LinearLayout toolbar;
+    private FrameLayout root;
+    private PermissionRequest pendingRequest;
 
-    String URL = "http://127.0.0.1:8080";
-    String AWEB_PACKAGE = "com.sylkat.apache";
+    private static final String HOME_URL =
+            "http://127.0.0.1:8080";
+
+    private static final String DESKTOP_UA =
+            "Mozilla/5.0 (X11; Linux x86_64) " +
+            "AppleWebKit/537.36 (KHTML, like Gecko) " +
+            "Chrome/131.0.0.0 Safari/537.36";
+
+    private String mobileUA;
+    private boolean desktopMode = false;
+    private boolean fullscreen = false;
+
+    private static final int PERMISSION_CODE = 100;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        loadBrowser();
+        getWindow().setFlags(
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        );
+
+        mobileUA = WebSettings.getDefaultUserAgent(this);
+
+        buatTampilan();
+        aturWebView();
+
+        webView.loadUrl(HOME_URL);
     }
 
-    private void loadBrowser() {
+    private void buatTampilan() {
+
+        root = new FrameLayout(this);
+
+        LinearLayout halaman = new LinearLayout(this);
+        halaman.setOrientation(LinearLayout.VERTICAL);
+
+        toolbar = new LinearLayout(this);
+        toolbar.setOrientation(LinearLayout.HORIZONTAL);
+        toolbar.setGravity(Gravity.CENTER);
+        toolbar.setBackgroundColor(Color.rgb(20, 45, 45));
+        toolbar.setPadding(4, 6, 4, 6);
+
+        Button btnPC = tombol("PC VIEW");
+        Button btnHP = tombol("MOBILE");
+        Button btnZoom = tombol("ZOOM +");
+        Button btnFull = tombol("FULLSCREEN");
+
+        toolbar.addView(btnPC);
+        toolbar.addView(btnHP);
+        toolbar.addView(btnZoom);
+        toolbar.addView(btnFull);
+
+        btnPC.setOnClickListener(v -> aktifkanDesktop());
+        btnHP.setOnClickListener(v -> aktifkanMobile());
+
+        btnZoom.setOnClickListener(v -> {
+            webView.zoomIn();
+        });
+
+        btnFull.setOnClickListener(v -> {
+            toggleFullscreen();
+        });
 
         webView = new WebView(this);
+
+        halaman.addView(
+                toolbar,
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+        );
+
+        halaman.addView(
+                webView,
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        0,
+                        1
+                )
+        );
+
+        root.addView(halaman);
+
+        setContentView(root);
+    }
+
+    private Button tombol(String teks) {
+
+        Button button = new Button(this);
+        button.setText(teks);
+        button.setTextSize(10);
+        button.setTextColor(Color.WHITE);
+        button.setAllCaps(false);
+        button.setBackgroundTintList(
+                android.content.res.ColorStateList.valueOf(
+                        Color.rgb(30, 110, 100)
+                )
+        );
+
+        return button;
+    }
+
+    private void aturWebView() {
 
         WebSettings settings = webView.getSettings();
 
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
-        settings.setMediaPlaybackRequiresUserGesture(false);
+        settings.setDatabaseEnabled(true);
+
         settings.setAllowFileAccess(true);
         settings.setAllowContentAccess(true);
 
+        settings.setMediaPlaybackRequiresUserGesture(false);
+
+        settings.setSupportZoom(true);
+        settings.setBuiltInZoomControls(true);
+        settings.setDisplayZoomControls(false);
+
+        settings.setUseWideViewPort(true);
+        settings.setLoadWithOverviewMode(true);
+
         settings.setMixedContentMode(
-            WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         );
+
+        webView.setBackgroundColor(Color.WHITE);
 
         webView.setWebViewClient(new WebViewClient() {
 
             @Override
             public void onReceivedError(
-                WebView view,
-                android.webkit.WebResourceRequest request,
-                android.webkit.WebResourceError error
-            ) {
+                    WebView view,
+                    android.webkit.WebResourceRequest request,
+                    android.webkit.WebResourceError error) {
+
+                super.onReceivedError(view, request, error);
 
                 if (request.isForMainFrame()) {
-                    showError();
+                    tampilkanError();
                 }
             }
         });
@@ -67,180 +177,254 @@ public class MainActivity extends Activity {
         webView.setWebChromeClient(new WebChromeClient() {
 
             @Override
-            public void onPermissionRequest(PermissionRequest request) {
+            public void onPermissionRequest(
+                    PermissionRequest request) {
 
-                runOnUiThread(() -> {
-
-                    boolean needsPermission = false;
-
-                    for (String resource : request.getResources()) {
-
-                        if (
-                            PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource) ||
-                            PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)
-                        ) {
-                            needsPermission = true;
-                        }
-                    }
-
-                    if (needsPermission &&
-                        checkSelfPermission(Manifest.permission.CAMERA)
-                        != PackageManager.PERMISSION_GRANTED) {
-
-                        pendingRequest = request;
-
-                        requestPermissions(
-                            new String[]{
-                                Manifest.permission.CAMERA,
-                                Manifest.permission.RECORD_AUDIO
-                            },
-                            101
-                        );
-
-                    } else {
-
-                        request.grant(request.getResources());
-                    }
-                });
+                runOnUiThread(() -> prosesPermission(request));
             }
         });
-
-        setContentView(webView);
-
-        webView.loadUrl(URL);
     }
 
-    private void showError() {
+    private void aktifkanDesktop() {
 
-        runOnUiThread(() -> {
+        desktopMode = true;
 
-            LinearLayout layout = new LinearLayout(this);
+        webView.getSettings().setUserAgentString(DESKTOP_UA);
+        webView.getSettings().setUseWideViewPort(true);
+        webView.getSettings().setLoadWithOverviewMode(true);
 
-            layout.setOrientation(LinearLayout.VERTICAL);
-            layout.setGravity(17);
-            layout.setPadding(30, 30, 30, 30);
-            layout.setBackgroundColor(Color.WHITE);
+        webView.reload();
 
-            TextView title = new TextView(this);
+        Toast.makeText(
+                this,
+                "Desktop View Aktif",
+                Toast.LENGTH_SHORT
+        ).show();
+    }
 
-            title.setText("LOCALHOST TIDAK AKTIF");
-            title.setTextSize(22);
-            title.setTextColor(Color.RED);
-            title.setGravity(17);
+    private void aktifkanMobile() {
 
-            layout.addView(title);
+        desktopMode = false;
 
-            TextView info = new TextView(this);
+        webView.getSettings().setUserAgentString(mobileUA);
+        webView.getSettings().setUseWideViewPort(false);
+        webView.getSettings().setLoadWithOverviewMode(false);
 
-            info.setText(
-                "AWebServer belum aktif atau server tidak dapat diakses."
+        webView.reload();
+
+        Toast.makeText(
+                this,
+                "Mobile View Aktif",
+                Toast.LENGTH_SHORT
+        ).show();
+    }
+
+    private void toggleFullscreen() {
+
+        fullscreen = !fullscreen;
+
+        if (fullscreen) {
+
+            toolbar.setVisibility(View.GONE);
+
+            getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
             );
 
-            info.setTextSize(16);
-            info.setTextColor(Color.BLACK);
-            info.setGravity(17);
+        } else {
 
-            layout.addView(info);
+            toolbar.setVisibility(View.VISIBLE);
 
-            Button openServer = new Button(this);
+            getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_VISIBLE
+            );
+        }
+    }
 
-            openServer.setText("BUKA AWEBSERVER");
+    private void prosesPermission(PermissionRequest request) {
 
-            openServer.setOnClickListener(v -> {
+        boolean perluKamera = false;
+        boolean perluMic = false;
 
-                try {
+        for (String resource : request.getResources()) {
 
-                    Intent intent =
-                        getPackageManager().getLaunchIntentForPackage(
-                            AWEB_PACKAGE
-                        );
+            if (resource.equals(
+                    PermissionRequest.RESOURCE_VIDEO_CAPTURE)) {
+                perluKamera = true;
+            }
 
-                    if (intent != null) {
+            if (resource.equals(
+                    PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
+                perluMic = true;
+            }
+        }
 
-                        startActivity(intent);
+        boolean izinKamera =
+                !perluKamera ||
+                checkSelfPermission(Manifest.permission.CAMERA)
+                == PackageManager.PERMISSION_GRANTED;
 
-                    } else {
+        boolean izinMic =
+                !perluMic ||
+                checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED;
 
-                        Toast.makeText(
-                            this,
-                            "AWebServer tidak ditemukan",
-                            Toast.LENGTH_LONG
-                        ).show();
-                    }
+        if (izinKamera && izinMic) {
 
-                } catch (Exception e) {
+            request.grant(request.getResources());
 
-                    Toast.makeText(
-                        this,
-                        "Gagal membuka AWebServer",
-                        Toast.LENGTH_LONG
-                    ).show();
-                }
-            });
+        } else {
 
-            layout.addView(openServer);
+            pendingRequest = request;
 
-            Button retry = new Button(this);
+            java.util.ArrayList<String> izin =
+                    new java.util.ArrayList<>();
 
-            retry.setText("COBA LAGI");
+            if (perluKamera && !izinKamera) {
+                izin.add(Manifest.permission.CAMERA);
+            }
 
-            retry.setOnClickListener(v -> {
+            if (perluMic && !izinMic) {
+                izin.add(Manifest.permission.RECORD_AUDIO);
+            }
 
-                setContentView(webView);
-
-                webView.loadUrl(URL);
-            });
-
-            layout.addView(retry);
-
-            setContentView(layout);
-        });
+            requestPermissions(
+                    izin.toArray(new String[0]),
+                    PERMISSION_CODE
+            );
+        }
     }
 
     @Override
     public void onRequestPermissionsResult(
-        int requestCode,
-        String[] permissions,
-        int[] grantResults
-    ) {
+            int requestCode,
+            String[] permissions,
+            int[] grantResults) {
 
         super.onRequestPermissionsResult(
-            requestCode,
-            permissions,
-            grantResults
+                requestCode,
+                permissions,
+                grantResults
         );
 
-        if (requestCode == 101 && pendingRequest != null) {
+        if (requestCode == PERMISSION_CODE &&
+                pendingRequest != null) {
 
-            boolean granted =
-                grantResults.length > 0 &&
-                grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            boolean semuaDiizinkan = true;
 
-            if (granted) {
+            for (int hasil : grantResults) {
+                if (hasil != PackageManager.PERMISSION_GRANTED) {
+                    semuaDiizinkan = false;
+                }
+            }
 
+            if (semuaDiizinkan) {
                 pendingRequest.grant(
-                    pendingRequest.getResources()
+                        pendingRequest.getResources()
                 );
-
             } else {
-
                 pendingRequest.deny();
+                Toast.makeText(
+                        this,
+                        "Izin kamera atau mikrofon ditolak",
+                        Toast.LENGTH_LONG
+                ).show();
             }
 
             pendingRequest = null;
         }
     }
 
+    private void tampilkanError() {
+
+        TextView pesan = new TextView(this);
+
+        pesan.setText(
+                "KERJO IVAN\n\n" +
+                "Tidak dapat terhubung ke localhost.\n\n" +
+                "Pastikan AWebServer sudah berjalan."
+        );
+
+        pesan.setTextSize(18);
+        pesan.setTextColor(Color.DKGRAY);
+        pesan.setGravity(Gravity.CENTER);
+        pesan.setPadding(20, 20, 20, 20);
+
+        Button bukaServer = tombol("BUKA AWEBSERVER");
+        Button cobaLagi = tombol("COBA LAGI");
+
+        LinearLayout layoutError = new LinearLayout(this);
+        layoutError.setOrientation(LinearLayout.VERTICAL);
+        layoutError.setGravity(Gravity.CENTER);
+        layoutError.setPadding(25, 25, 25, 25);
+
+        layoutError.addView(pesan);
+        layoutError.addView(bukaServer);
+        layoutError.addView(cobaLagi);
+
+        root.addView(
+                layoutError,
+                new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                )
+        );
+
+        bukaServer.setOnClickListener(v -> {
+
+            try {
+                Intent intent = getPackageManager()
+                        .getLaunchIntentForPackage("com.sylkat.apache");
+
+                if (intent != null) {
+                    startActivity(intent);
+                } else {
+                    Toast.makeText(
+                            this,
+                            "AWebServer tidak ditemukan",
+                            Toast.LENGTH_LONG
+                    ).show();
+                }
+
+            } catch (Exception e) {
+                Toast.makeText(
+                        this,
+                        "Gagal membuka AWebServer",
+                        Toast.LENGTH_SHORT
+                ).show();
+            }
+        });
+
+        cobaLagi.setOnClickListener(v -> {
+            root.removeView(layoutError);
+            webView.loadUrl(HOME_URL);
+        });
+    }
+
     @Override
     public void onBackPressed() {
 
-        if (webView != null && webView.canGoBack()) {
+        if (fullscreen) {
+            toggleFullscreen();
+            return;
+        }
 
+        if (webView.canGoBack()) {
             webView.goBack();
-
         } else {
-
             super.onBackPressed();
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+
+        if (webView != null) {
+            webView.destroy();
+        }
+
+        super.onDestroy();
     }
 }
