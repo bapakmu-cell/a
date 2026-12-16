@@ -1,3 +1,19 @@
 plugins {
-    id 'com.android.application' version '8.7.3' apply false
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.localhost.browser'
+
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.localhost.browser'
+
+        minSdk 23
+        targetSdk 35
+
+        versionCode 22
+        versionName '2.2'
+    }
 }
